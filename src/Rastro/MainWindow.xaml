@@ -3,7 +3,7 @@
   <WindowChrome.WindowChrome><WindowChrome CaptionHeight="62" GlassFrameThickness="-1" ResizeBorderThickness="6" UseAeroCaptionButtons="False" CornerRadius="0"/></WindowChrome.WindowChrome>
   <Border x:Name="Raiz" Background="{DynamicResource Fondo}">
     <Grid x:Name="Contenido">
-      <Grid.RowDefinitions><RowDefinition Height="62"/><RowDefinition Height="42"/><RowDefinition Height="*"/><RowDefinition Height="32"/></Grid.RowDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="62"/><RowDefinition Height="46"/><RowDefinition Height="*"/><RowDefinition Height="32"/></Grid.RowDefinitions>
       <!-- buscador -->
       <Grid>
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -18,16 +18,19 @@
           </StackPanel>
         </Grid>
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,8,0" WindowChrome.IsHitTestVisibleInChrome="True">
+          <Button x:Name="BFiltros" Style="{StaticResource Boton}" Height="42" AutomationProperties.Name="Filtrar"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE71C;" FontFamily="{StaticResource Iconos}" FontSize="15" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock Text="Filtrar" VerticalAlignment="Center"/></StackPanel></Button>
+          <Button x:Name="BOrden" Style="{StaticResource Boton}" Height="42" AutomationProperties.Name="Ordenar"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8CB;" FontFamily="{StaticResource Iconos}" FontSize="15" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock Text="Ordenar" VerticalAlignment="Center"/></StackPanel></Button>
+          <Button x:Name="BMas" Style="{StaticResource Boton}" Height="42" AutomationProperties.Name="Más opciones"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xF0E2;" FontFamily="{StaticResource Iconos}" FontSize="15" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock Text="Menú" VerticalAlignment="Center"/></StackPanel></Button>
+          <Rectangle Width="1" Margin="8,12" Fill="{DynamicResource Borde}"/>
           <Button x:Name="BMin" Style="{StaticResource BotonVentana}" Content="&#xE921;" AutomationProperties.Name="Minimizar"/><Button x:Name="BMax" Style="{StaticResource BotonVentana}" Content="&#xE922;" AutomationProperties.Name="Maximizar"/><Button x:Name="BCerrar" Style="{StaticResource BotonVentana}" Content="&#xE8BB;" AutomationProperties.Name="Cerrar"/>
         </StackPanel>
       </Grid>
-      <!-- categorías y menús -->
-      <DockPanel Grid.Row="1" Margin="10,2,8,6">
+      <!-- categorías -->
+      <DockPanel Grid.Row="1" Margin="10,2,8,8">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-          <Button x:Name="BFiltros" Style="{StaticResource BotonIcono}" Content="&#xE71C;" ToolTip="Filtrar por fecha, tamaño o lugar" AutomationProperties.Name="Filtrar"/><Button x:Name="BOrden" Style="{StaticResource BotonIcono}" Content="&#xE8CB;" ToolTip="Ordenar" AutomationProperties.Name="Ordenar"/>
-          <ToggleButton x:Name="BMini" Style="{StaticResource BotonIcono}" Content="&#xF0E2;" ToolTip="Miniaturas (Ctrl+M)" AutomationProperties.Name="Miniaturas"/><ToggleButton x:Name="BVista" Style="{StaticResource BotonIcono}" Content="&#xE8A1;" ToolTip="Vista previa (Ctrl+P)" AutomationProperties.Name="Vista previa"/><Button x:Name="BMas" Style="{StaticResource BotonIcono}" Content="&#xE712;" ToolTip="Más" AutomationProperties.Name="Más opciones"/>
+          <ToggleButton x:Name="BMini" Style="{StaticResource BotonIcono}" Content="&#xF0E2;" ToolTip="Miniaturas (Ctrl+M)" AutomationProperties.Name="Miniaturas"/><ToggleButton x:Name="BVista" Style="{StaticResource BotonIcono}" Content="&#xE8A1;" ToolTip="Vista previa (Ctrl+P)" AutomationProperties.Name="Vista previa"/>
         </StackPanel>
-        <Grid ClipToBounds="True"><Border x:Name="Raya" Height="2" CornerRadius="1" Background="{DynamicResource Acento}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="20"><Border.RenderTransform><TranslateTransform x:Name="RayaX"/></Border.RenderTransform></Border><StackPanel x:Name="Chips" Orientation="Horizontal" HorizontalAlignment="Left"/></Grid>
+        <Grid ClipToBounds="True"><Border x:Name="Raya" Height="32" CornerRadius="16" Background="{DynamicResource Seleccion}" BorderBrush="{DynamicResource Acento}" BorderThickness="1" HorizontalAlignment="Left" VerticalAlignment="Center" Width="20"><Border.RenderTransform><TranslateTransform x:Name="RayaX"/></Border.RenderTransform></Border><StackPanel x:Name="Chips" Orientation="Horizontal" HorizontalAlignment="Left"/></Grid>
       </DockPanel>
       <!-- cuerpo -->
       <Grid Grid.Row="2">

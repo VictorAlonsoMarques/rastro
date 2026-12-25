@@ -17,8 +17,8 @@ public sealed class Dialogo : Window
         if (due is { IsVisible: true }) Owner = due; Title = titulo; Width = ancho; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; WindowStartupLocation = Owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen; ShowInTaskbar = false; UseLayoutRounding = true; FontSize = 13; FontFamily = new("Segoe UI Variable Text, Segoe UI"); MaxHeight = SystemParameters.WorkArea.Height * .92;
         WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 44, GlassFrameThickness = new(-1), ResizeBorderThickness = new(0), UseAeroCaptionButtons = false }); SetResourceReference(BackgroundProperty, "Elevado"); SetResourceReference(ForegroundProperty, "Texto");
         Content = Pila; Pila.Children.Add(Texto(titulo, "Texto", 17, true));
-        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
-        SourceInitialized += (_, _) => Nativo.Aspecto(new WindowInteropHelper(this).Handle, Tema.Oscuro);
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape || e.Key == Key.System && e.SystemKey == Key.F4) { e.Handled = true; Close(); } };
+        SourceInitialized += (_, _) => { var h = new WindowInteropHelper(this).Handle; Nativo.Aspecto(h, Tema.Oscuro); Nativo.SinBotonesDeWindows(h); };
         if (ListaRapida.Animar) Loaded += (_, _) => { var t = new TranslateTransform(); Pila.RenderTransform = t; var c = new CubicEase { EasingMode = EasingMode.EaseOut }; t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(200)) { EasingFunction = c }); Pila.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140))); };
     }
     static object R(string n) => Application.Current.FindResource(n);

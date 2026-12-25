@@ -26,6 +26,8 @@ static class Logica
         long h = DateTime.UtcNow.ToFileTimeUtc();
         var r = Relevancia.Ordenar([new("everything.log", @"C:\Windows\Temp", 1, h, false), new("whenever.txt", @"D:\x", 1, h, false), new("Everything.exe", @"C:\Program Files\Everything", 1, 1, false)], ["ever"]);
         Es("relevancia", r[0].Nombre, "Everything.exe");
+        var fa = Relevancia.Ordenar([new("factura.ibd", @"C:\ProgramData\MySQL\Data", 1, h, false), new("factura_id_2555.pdf", @"C:\Users\x\Downloads", 1, h - TimeSpan.TicksPerDay * 90, false)], ["factura"]);
+        Es("lo tuyo primero", fa[0].Nombre, "factura_id_2555.pdf");
 
         var d = Path.Combine(AppContext.BaseDirectory, "banco-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(d);
         string F(string n, byte[] b) { var p = Path.Combine(d, n); File.WriteAllBytes(p, b); return p; }

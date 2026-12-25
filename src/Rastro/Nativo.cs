@@ -18,6 +18,16 @@ public static unsafe class Nativo
         v = 2; DwmSetWindowAttribute(h, 33, ref v, 4); // esquinas redondas
     }
 
+    [DllImport("user32")] public static extern int GetWindowLongW(nint h, int i);
+    [DllImport("user32")] static extern int SetWindowLongW(nint h, int i, int v);
+    [DllImport("user32")] static extern bool SetWindowPos(nint h, nint z, int x, int y, int cx, int cy, uint f);
+    /// <summary>Con el marco extendido (acrílico), Windows pinta sus propios botones detrás de los nuestros. Sin WS_SYSMENU no los pinta.</summary>
+    public static void SinBotonesDeWindows(nint h)
+    {
+        SetWindowLongW(h, -16, GetWindowLongW(h, -16) & ~0x80000);
+        SetWindowPos(h, 0, 0, 0, 0, 0, 0x37);
+    }
+
     // ---------- iconos ----------
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct SHFILEINFO { public nint hIcon; public int iIcon; public uint attr; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string n; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)] public string t; }
