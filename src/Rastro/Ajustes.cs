@@ -14,7 +14,7 @@ public sealed class Ajustes
     public bool Lateral { get; set; }
     public bool Vista { get; set; }
     public bool Miniaturas { get; set; }
-    public bool Compacta { get; set; }
+    public bool Tabla { get; set; }
     public bool Relevancia { get; set; } = true;
     public Orden Orden { get; set; } = Orden.ModificadoDesc;
     public double AnchoCarpeta { get; set; } = 300;

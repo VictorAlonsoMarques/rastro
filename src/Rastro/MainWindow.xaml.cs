@@ -5,6 +5,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -48,12 +49,12 @@ public partial class MainWindow : Window
         Caja.TextChanged += (_, _) =>
         {
             Pista.Visibility = Caja.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; BBorrar.Visibility = Caja.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            _ultimaTecla = Environment.TickCount64; PintarEstrella(); _ = Buscar();
+            _ultimaTecla = Environment.TickCount64; PintarEstrella(); PintarFiltrado(); _ = Buscar();
         };
         BBorrar.Click += (_, _) => { Caja.Clear(); Caja.Focus(); };
         BFavorita.Click += (_, _) => AlternarFavorita();
         BLateral.Click += (_, _) => AlternarLateral(); BMini.Click += (_, _) => AlternarMini(); BVista.Click += (_, _) => AlternarVista();
-        BFiltros.Click += (_, _) => Desplegar(BFiltros, MenuFiltros()); BOrden.Click += (_, _) => Desplegar(BOrden, MenuOrden()); BMas.Click += (_, _) => Desplegar(BMas, MenuMas());
+        BFiltros.Click += (_, _) => VerFiltros(); BOrden.Click += (_, _) => Desplegar(BOrden, MenuOrden()); BMas.Click += (_, _) => Desplegar(BMas, MenuMas());
         BMin.Click += (_, _) => WindowState = WindowState.Minimized; BMax.Click += (_, _) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; BCerrar.Click += (_, _) => Close();
         StateChanged += (_, _) => { Raiz.Padding = new(WindowState == WindowState.Maximized ? 7 : 0); BMax.Content = WindowState == WindowState.Maximized ? "\uE923" : "\uE922"; };
         Lista.SeleccionCambia += () => { PintarEstado(); _vistaT.Stop(); if (_aj.Vista) _vistaT.Start(); };
@@ -105,10 +106,12 @@ public partial class MainWindow : Window
     // ---------- animaciones ----------
     static bool Anima => ListaRapida.Animar;
     static DoubleAnimation A(double? de, double a, int ms) => new() { From = de, To = a, Duration = TimeSpan.FromMilliseconds(Anima ? ms : 0), EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+    static readonly HashSet<FrameworkElement> _saliendo = [];
+    /// <summary>Idempotente: pedir otra vez lo mismo no reinicia la animación (eso hacía parpadear la carga).</summary>
     static void Fundir(FrameworkElement e, bool ver)
     {
-        if (ver) { if (e.Visibility == Visibility.Visible && e.Opacity > .9) return; e.Visibility = Visibility.Visible; e.BeginAnimation(OpacityProperty, A(0, 1, 160)); var t = new TranslateTransform(); e.RenderTransform = t; t.BeginAnimation(TranslateTransform.YProperty, A(8, 0, 220)); }
-        else if (e.Visibility == Visibility.Visible) { var a = A(null, 0, 120); a.Completed += (_, _) => { if (e.Opacity < .05) e.Visibility = Visibility.Collapsed; }; e.BeginAnimation(OpacityProperty, a); }
+        if (ver) { bool salia = _saliendo.Remove(e); if (e.Visibility == Visibility.Visible && !salia) return; e.Visibility = Visibility.Visible; e.BeginAnimation(OpacityProperty, A(0, 1, 160)); var t = new TranslateTransform(); e.RenderTransform = t; t.BeginAnimation(TranslateTransform.YProperty, A(8, 0, 220)); }
+        else if (e.Visibility == Visibility.Visible && _saliendo.Add(e)) { var a = A(null, 0, 120); a.Completed += (_, _) => { if (_saliendo.Remove(e)) e.Visibility = Visibility.Collapsed; }; e.BeginAnimation(OpacityProperty, a); }
     }
     void MoverRaya(bool anim = true)
     {
@@ -119,23 +122,35 @@ public partial class MainWindow : Window
     }
     public void AlternarLateral() { _aj.Lateral = !_aj.Lateral; PintarLateral(); Lateral.BeginAnimation(WidthProperty, A(Lateral.ActualWidth, _aj.Lateral ? 208 : 0, 220)); _aj.Guardar(); }
     public void AlternarVista() { _aj.Vista = !_aj.Vista; BVista.IsChecked = _aj.Vista; Vista.BeginAnimation(WidthProperty, A(Vista.ActualWidth, _aj.Vista ? 292 : 0, 220)); _aj.Guardar(); if (_aj.Vista) _ = PintarVista(); }
-    public void AlternarMini() { _aj.Miniaturas = !_aj.Miniaturas; BMini.IsChecked = _aj.Miniaturas; Barra.Margin = new(0, _aj.Miniaturas ? 4 : 34, 2, 2); Lista.Refrescar(); Lista.BeginAnimation(OpacityProperty, A(.3, 1, 180)); _aj.Guardar(); }
-    public void PonerCategoria(Categoria c) { if (_cat == c) return; _cat = c; MoverRaya(); PintarEstrella(); _ = Buscar(); }
+    public void AlternarMini() { _aj.Miniaturas = !_aj.Miniaturas; BMini.IsChecked = _aj.Miniaturas; Lista.Refrescar(); Lista.BeginAnimation(OpacityProperty, A(.3, 1, 180)); _aj.Guardar(); }
+    public void PonerCategoria(Categoria c) { if (_cat == c) return; _cat = c; MoverRaya(); PintarEstrella(); _ = Buscar(); Lista.Aparecer(); }
 
     // ---------- búsqueda ----------
+    bool _preparando;
+    /// <summary>Un solo vigilante; mientras tanto nadie más toca la pantalla de carga.</summary>
     async Task EsperarMotor()
     {
+        if (_preparando) return; _preparando = true;
+        var reloj = Stopwatch.StartNew(); bool pintado = false;
         while (true)
         {
-            var e = _motor.Estado(); if (e == EstadoMotor.Listo) { Fundir(Vacio, false); await Buscar(); _ = Precargar(); return; }
-            if (e == EstadoMotor.Falta) { MostrarVacio("Falta el motor de búsqueda", "Rastro usa el índice de Everything, que es gratis. Instálalo desde voidtools.com con la opción «Servicio» y vuelve a intentarlo.", "Reintentar", () => { _motor.Arrancar(); _ = EsperarMotor(); }); return; }
-            if (e == EstadoMotor.Indexando) MostrarVacio("Preparando el índice", "La primera vez se leen todos los discos y tarda unos segundos. Después se abre al momento.", null, null);
-            await Task.Delay(60);
+            var e = _motor.Estado(); if (e == EstadoMotor.Listo) break;
+            if (e == EstadoMotor.Falta) { _preparando = false; Cargando(false); MostrarVacio("Falta el motor de búsqueda", "Rastro usa el índice de Everything, que es gratis. Instálalo desde voidtools.com con la opción «Servicio» y vuelve a intentarlo.", "Reintentar", () => { _motor.Arrancar(); _ = EsperarMotor(); }); return; }
+            // Con el índice ya guardado tarda un segundo: no vale la pena enseñar nada.
+            if (!pintado && reloj.ElapsedMilliseconds > 500) { pintado = true; Cargando(true); Lista.Visibility = Barra.Visibility = Visibility.Hidden; Estado.Text = ""; MostrarVacio("Preparando el índice", "La primera vez se leen todos los discos y tarda unos segundos. Después se abre al momento.", null, null); }
+            await Task.Delay(120);
         }
+        _preparando = false; Cargando(false); Lista.Visibility = Visibility.Visible; Fundir(Vacio, false); Lista.Refrescar(); await Buscar(); _ = Precargar();
+    }
+    void Cargando(bool si)
+    {
+        Giro.Visibility = si ? Visibility.Visible : Visibility.Collapsed;
+        ((RotateTransform)Giro.RenderTransform).BeginAnimation(RotateTransform.AngleProperty, si && Anima ? new DoubleAnimation(0, 360, TimeSpan.FromSeconds(.9)) { RepeatBehavior = RepeatBehavior.Forever } : null);
     }
 
     public async Task Buscar()
     {
+        if (_preparando) return;
         int t = ++_turno; var reloj = Stopwatch.GetTimestamp(); _espera.Stop(); _tarea?.Cancel(); _especial = false;
         var q = Consulta.Traducir(Caja.Text, (_op & Opciones.Regex) != 0); _ultimaConsulta = Componer(q);
         Lista.Palabras = q.Palabras; Lista.Fragmento = null;
@@ -196,7 +211,7 @@ public partial class MainWindow : Window
         }
         else if (sustituye && Fuente.Local != null && p.Filas.AsSpan().SequenceEqual(Fuente.Local)) { PintarEstado(); return; }
         else Fuente.PonerRemoto(_ultimaConsulta, _op, orden, p);
-        if (!sustituye || Lista.Foco <= 0) Lista.Arriba(Caja.Text.Length > 0); if (!sustituye) Lista.Aparecer(); Tras(p.Total);
+        if (!sustituye || Lista.Foco <= 0) Lista.Arriba(Caja.Text.Length > 0); Tras(p.Total);
     }
     /// <summary>El motor va bastante más rápido en orden de nombre. Como la relevancia se calcula aquí, se pide así siempre que quepa entero.</summary>
     async Task<Pagina?> Pedir(Consulta q, Orden orden)
@@ -233,7 +248,7 @@ public partial class MainWindow : Window
     /// <summary>Refleja cambios del disco sin mover la lista ni perder la selección.</summary>
     async Task Refrescar()
     {
-        if (!IsVisible || _especial || _espera.IsEnabled || Environment.TickCount64 - _ultimaTecla < 1200 || Mouse.LeftButton == MouseButtonState.Pressed) return;
+        if (!IsVisible || _preparando || _especial || _espera.IsEnabled || Environment.TickCount64 - _ultimaTecla < 1200 || Mouse.LeftButton == MouseButtonState.Pressed) return;
         int t = _turno; var q = Consulta.Traducir(Caja.Text, (_op & Opciones.Regex) != 0); if (q.Contenido != null) return;
         var orden = OrdenMotor;
         var p = await Pedir(q, orden);
@@ -299,6 +314,7 @@ public partial class MainWindow : Window
         if (n > 1) { long tot = 0; bool todo = true; foreach (var i in Lista.Sel) if (Fuente[i] is { } f) tot += Math.Max(0, f.Tamano); else { todo = false; break; } s += $" · {Formato.Numero(n)} seleccionados" + (todo ? ", " + Formato.Tamano(tot) : ""); }
         if (_op != 0) s += " · " + string.Join(", ", new[] { (Opciones.Mayusculas, "mayúsculas exactas"), (Opciones.PalabraCompleta, "palabra completa"), (Opciones.Ruta, "en toda la ruta"), (Opciones.Regex, "expresión regular") }.Where(x => (_op & x.Item1) != 0).Select(x => x.Item2));
         Estado.Text = s;
+        if (n == 1 && Fuente.Grupos == null) { var t = new TextBlock { Text = "Intro abrir   ·   Ctrl+Intro su carpeta   ·   clic derecho más", FontSize = 11.5 }; t.SetResourceReference(TextBlock.ForegroundProperty, "Apagado"); if (ActualWidth > 720) Acciones.Children.Add(t); }
         void Accion(string t, Action a) { var b = new Button { Style = (Style)FindResource("Boton"), Content = t, Height = 26 }; b.SetResourceReference(ForegroundProperty, "Acento"); b.Click += (_, _) => a(); Acciones.Children.Add(b); }
     }
     public void Avisar(string t) { AvisoTexto.Text = t; Fundir(Aviso, true); _avisoT.Stop(); _avisoT.Start(); }
@@ -338,40 +354,82 @@ public partial class MainWindow : Window
     // ---------- menús ----------
     static MenuItem Op(string icono, string t, string? atajo, Action a, bool marcado = false) { var m = new MenuItem { Header = t, Icon = icono, InputGestureText = atajo ?? "", IsChecked = marcado }; m.Click += (_, _) => a(); return m; }
     static MenuItem Sub(string icono, string t, params object[] hijos) { var m = new MenuItem { Header = t, Icon = icono }; foreach (var h in hijos) m.Items.Add(h); return m; }
-    static void Desplegar(FrameworkElement b, ContextMenu m) { m.PlacementTarget = b; m.Placement = PlacementMode.Bottom; m.VerticalOffset = 4; m.IsOpen = true; }
+    static void Desplegar(FrameworkElement b, ContextMenu m) { m.PlacementTarget = b; m.Placement = PlacementMode.Bottom; m.HorizontalOffset = -14; m.VerticalOffset = -4; m.IsOpen = true; }
+    MenuItem Cabecera(string t) => new() { Header = t, Style = (Style)FindResource("Cabecera") };
     /// <summary>Sustituye el término de esa clase en la caja; pulsar otra vez el mismo lo quita.</summary>
-    public void Termino(string clave, string? valor)
+    public void Termino(string clave, string? valor, bool enfocar = true)
     {
         bool Es(string t) => clave == "tamaño" ? Consulta.Plano(t).StartsWith("tam") && t.Contains(':') || t.StartsWith('>') || t.StartsWith('<') : t.StartsWith(clave + ":", StringComparison.OrdinalIgnoreCase);
         var partes = Consulta.Trocear(Caja.Text).ToList(); var nuevo = valor == null ? null : $"{clave}:{valor}"; bool estaba = nuevo != null && partes.Contains(nuevo);
-        partes.RemoveAll(Es); if (nuevo != null && !estaba) partes.Add(nuevo); Caja.Text = string.Join(' ', partes); Caja.CaretIndex = Caja.Text.Length; Caja.Focus();
+        partes.RemoveAll(Es); if (nuevo != null && !estaba) partes.Add(nuevo); Caja.Text = string.Join(' ', partes); Caja.CaretIndex = Caja.Text.Length; if (enfocar) Caja.Focus();
     }
-    MenuItem T(string c, string v, string n) => Op("", n, null, () => Termino(c, v), Consulta.Trocear(Caja.Text).Contains($"{c}:{v}"));
-    public ContextMenu MenuFiltros()
+    // ---------- filtros: un panel de fichas, todo a un clic ----------
+    Popup? _filtros;
+    public FrameworkElement PanelFiltros()
     {
-        var m = new ContextMenu();
-        m.Items.Add(Sub("\uE787", "Fecha", T("fecha", "hoy", "Hoy"), T("fecha", "ayer", "Ayer"), T("fecha", "semana", "Últimos 7 días"), T("fecha", "mes", "Últimos 30 días"), T("fecha", "año", "Último año")));
-        m.Items.Add(Sub("\uE9D9", "Tamaño", T("tamaño", "<1mb", "Menos de 1 MB"), T("tamaño", ">10mb", "Más de 10 MB"), T("tamaño", ">100mb", "Más de 100 MB"), T("tamaño", ">1gb", "Más de 1 GB")));
-        m.Items.Add(Sub("\uE8B7", "Lugar", [T("en", "descargas", "Descargas"), T("en", "escritorio", "Escritorio"), T("en", "documentos", "Documentos"), new Separator(), .. Motor.Discos().Select(d => T("en", d.Name[..2], "Disco " + d.Name[..2]))]));
-        m.Items.Add(new Separator());
-        MenuItem O(Opciones o, string t) => Op("", t, null, () => { _op ^= o; _ = Buscar(); }, (_op & o) != 0);
-        m.Items.Add(O(Opciones.Ruta, "Buscar también en la ruta")); m.Items.Add(O(Opciones.Mayusculas, "Distinguir mayúsculas")); m.Items.Add(O(Opciones.PalabraCompleta, "Palabra completa")); m.Items.Add(O(Opciones.Regex, "Expresión regular"));
-        if (Caja.Text.Contains(':') || _op != 0) { m.Items.Add(new Separator()); m.Items.Add(Op("\uE711", "Quitar filtros", null, () => { _op = 0; var t = string.Join(' ', Consulta.Trocear(Caja.Text).Where(x => !x.Contains(':') && x[0] is not ('<' or '>'))); if (t == Caja.Text) _ = Buscar(); else Caja.Text = t; })); }
-        return m;
+        var pila = new StackPanel { Width = 328 };
+        void Pintar()
+        {
+            pila.Children.Clear(); var partes = Consulta.Trocear(Caja.Text).ToList();
+            void Grupo(string titulo, IEnumerable<(string texto, bool activo, Action al)> fichas)
+            {
+                var t = new TextBlock { Text = titulo, FontSize = 11.5, FontWeight = FontWeights.SemiBold, Margin = new(4, pila.Children.Count == 0 ? 0 : 12, 0, 6) }; t.SetResourceReference(TextBlock.ForegroundProperty, "Apagado"); pila.Children.Add(t);
+                var w = new WrapPanel();
+                foreach (var (texto, activo, al) in fichas)
+                {
+                    var b = new ToggleButton { Style = (Style)FindResource("Ficha"), Content = texto, IsChecked = activo };
+                    b.Click += (_, _) => { al(); Pintar(); }; w.Children.Add(b);
+                }
+                pila.Children.Add(w);
+            }
+            (string, bool, Action) Q(string c, string v, string n) => (n, partes.Contains($"{c}:{v}"), () => Termino(c, v, false));
+            (string, bool, Action) O(Opciones o, string n) => (n, (_op & o) != 0, () => { _op ^= o; _ = Buscar(); });
+            Grupo("Fecha", [Q("fecha", "hoy", "Hoy"), Q("fecha", "ayer", "Ayer"), Q("fecha", "semana", "7 días"), Q("fecha", "mes", "30 días"), Q("fecha", "año", "Un año")]);
+            Grupo("Tamaño", [Q("tamaño", "<1mb", "< 1 MB"), Q("tamaño", ">10mb", "> 10 MB"), Q("tamaño", ">100mb", "> 100 MB"), Q("tamaño", ">1gb", "> 1 GB")]);
+            Grupo("Lugar", [Q("en", "descargas", "Descargas"), Q("en", "escritorio", "Escritorio"), Q("en", "documentos", "Documentos"), .. Motor.Discos().Select(d => Q("en", d.Name[..2], d.Name[..2]))]);
+            Grupo("Cómo buscar", [O(Opciones.Ruta, "También en la ruta"), O(Opciones.Mayusculas, "Mayúsculas exactas"), O(Opciones.PalabraCompleta, "Palabra completa"), O(Opciones.Regex, "Expresión regular")]);
+            if (Filtrado)
+            {
+                var q = new Button { Style = (Style)FindResource("Boton"), Content = "Quitar filtros", HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 12, 0, 0) }; q.SetResourceReference(ForegroundProperty, "Acento");
+                q.Click += (_, _) => { _op = 0; var t = string.Join(' ', Consulta.Trocear(Caja.Text).Where(x => !EsFiltro(x))); if (t == Caja.Text) _ = Buscar(); else Caja.Text = t; PintarFiltrado(); Pintar(); }; pila.Children.Add(q);
+            }
+        }
+        Pintar();
+        var caja = new Border { Child = pila, Padding = new(12), CornerRadius = new(12), BorderThickness = new(1) };
+        caja.SetResourceReference(Border.BackgroundProperty, "Elevado"); caja.SetResourceReference(Border.BorderBrushProperty, "Borde"); caja.SetResourceReference(TextElement.ForegroundProperty, "Texto");
+        return caja;
+    }
+    static bool EsFiltro(string t) => t.StartsWith('>') || t.StartsWith('<') || new[] { "fecha:", "tamaño:", "tamano:", "en:" }.Any(p => t.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+    bool Filtrado => _op != 0 || Consulta.Trocear(Caja.Text).Any(EsFiltro);
+    void PintarFiltrado() { BFiltros.SetResourceReference(ForegroundProperty, Filtrado ? "Acento" : "Texto"); BFiltros.SetResourceReference(BackgroundProperty, Filtrado ? "Seleccion" : "Nada"); }
+    void VerFiltros()
+    {
+        var panel = PanelFiltros();
+        var marco = new Border { Padding = new(14, 4, 14, 18), Child = new Grid() };
+        var sombra = new Border { CornerRadius = new(12), Background = Brushes.Black, Opacity = .99, Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 18, ShadowDepth = 4, Direction = 270, Opacity = .35 } };
+        sombra.SetResourceReference(Border.BackgroundProperty, "Elevado"); ((Grid)marco.Child).Children.Add(sombra); ((Grid)marco.Child).Children.Add(panel);
+        _filtros = new Popup { PlacementTarget = BFiltros, Placement = PlacementMode.Bottom, HorizontalOffset = -300, VerticalOffset = -2, AllowsTransparency = true, StaysOpen = false, PopupAnimation = PopupAnimation.Fade, Child = marco };
+        marco.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; _filtros.IsOpen = false; Caja.Focus(); } };
+        _filtros.Opened += (_, _) => panel.MoveFocus(new TraversalRequest(FocusNavigationDirection.First)); _filtros.IsOpen = true;
     }
     public ContextMenu MenuOrden()
     {
-        var m = new ContextMenu(); void O(string t, Orden o) => m.Items.Add(Op("", t, null, () => { _aj.Orden = o; _aj.Relevancia = false; _aj.Guardar(); _ = Buscar(); }, !_aj.Relevancia && _aj.Orden == o));
-        m.Items.Add(Op("", "Mejor coincidencia", null, () => { _aj.Relevancia = true; _aj.Guardar(); _ = Buscar(); }, _aj.Relevancia)); m.Items.Add(new Separator());
-        O("Más recientes", Orden.ModificadoDesc); O("Más antiguos", Orden.Modificado); O("Más grandes", Orden.TamanoDesc); O("Más pequeños", Orden.Tamano); O("Nombre, A–Z", Orden.Nombre); O("Nombre, Z–A", Orden.NombreDesc); O("Tipo de archivo", Orden.Extension); O("Más abiertos por ti", Orden.UsosDesc); return m;
+        var m = new ContextMenu(); void O(string icono, string t, Orden o) => m.Items.Add(Op(icono, t, null, () => { _aj.Orden = o; _aj.Relevancia = false; _aj.Guardar(); _ = Buscar(); }, !_aj.Relevancia && _aj.Orden == o));
+        m.Items.Add(Cabecera("Ordenar por"));
+        m.Items.Add(Op("\uE734", "Mejor coincidencia", null, () => { _aj.Relevancia = true; _aj.Guardar(); _ = Buscar(); }, _aj.Relevancia)); m.Items.Add(new Separator());
+        O("\uE823", "Más recientes", Orden.ModificadoDesc); O("\uE81C", "Más antiguos", Orden.Modificado); O("\uE74B", "Más grandes", Orden.TamanoDesc); O("\uE74A", "Más pequeños", Orden.Tamano);
+        O("\uE8D2", "Nombre, A–Z", Orden.Nombre); O("\uE8D2", "Nombre, Z–A", Orden.NombreDesc); O("\uE8EC", "Tipo de archivo", Orden.Extension); O("\uE8E5", "Más abiertos por ti", Orden.UsosDesc); return m;
     }
+    void PonerVista(bool tabla) { _aj.Tabla = tabla; if (_aj.Miniaturas) AlternarMini(); Lista.Refrescar(); Lista.Aparecer(); _aj.Guardar(); }
     public ContextMenu MenuMas()
     {
         var m = new ContextMenu();
-        m.Items.Add(Sub("\uE9D9", "Liberar espacio", Op("\uE8C8", "Archivos repetidos", null, () => _ = BuscarDuplicados()), Op("\uE9D9", "Archivos más grandes", null, () => Poner("tipo:archivos", Categoria.Todo, Orden.TamanoDesc)), Op("\uE8B7", "Carpetas que más ocupan", null, () => Poner("", Categoria.Carpetas, Orden.TamanoDesc)), Op("\uE896", "Descargas de hace meses", null, () => Poner($"en:descargas fecha:<{DateTime.Today.AddMonths(-3):yyyy-MM-dd}", Categoria.Todo, Orden.TamanoDesc)), Op("\uE838", "Carpetas vacías", null, () => Poner("empty:", Categoria.Todo))));
-        m.Items.Add(Op("\uE823", "Cambiado hoy", null, () => Poner("fecha:hoy", Categoria.Todo, Orden.ModificadoDesc))); m.Items.Add(Op("\uE8A5", "Buscar dentro de los archivos", "Ctrl+Mayús+F", DentroDe));
-        m.Items.Add(Op("\uEDE1", "Exportar resultados a CSV…", "Ctrl+E", () => _ = Exportar())); if (_deshacer != null) m.Items.Add(Op("\uE7A7", "Deshacer el renombrado", "Ctrl+Z", Deshacer));
-        m.Items.Add(new Separator()); m.Items.Add(Op("\uE700", "Panel de búsquedas", "Ctrl+B", AlternarLateral, _aj.Lateral)); m.Items.Add(Op("\uE8FD", "Filas compactas", null, () => { _aj.Compacta = !_aj.Compacta; _aj.Guardar(); Lista.Refrescar(); }, _aj.Compacta));
+        m.Items.Add(Cabecera("Vista"));
+        m.Items.Add(Op("\uE8FD", "Cómoda", null, () => PonerVista(false), !_aj.Tabla && !_aj.Miniaturas)); m.Items.Add(Op("\uE80A", "Tabla con columnas", null, () => PonerVista(true), _aj.Tabla && !_aj.Miniaturas)); m.Items.Add(Op("\uF0E2", "Miniaturas", "Ctrl+M", AlternarMini, _aj.Miniaturas));
+        m.Items.Add(Cabecera("Herramientas"));
+        m.Items.Add(Sub("\uE74D", "Liberar espacio", Op("\uE8C8", "Archivos repetidos", null, () => _ = BuscarDuplicados()), Op("\uE74B", "Archivos más grandes", null, () => Poner("tipo:archivos", Categoria.Todo, Orden.TamanoDesc)), Op("\uE8B7", "Carpetas que más ocupan", null, () => Poner("", Categoria.Carpetas, Orden.TamanoDesc)), Op("\uE896", "Descargas de hace meses", null, () => Poner($"en:descargas fecha:<{DateTime.Today.AddMonths(-3):yyyy-MM-dd}", Categoria.Todo, Orden.TamanoDesc)), Op("\uE838", "Carpetas vacías", null, () => Poner("empty:", Categoria.Todo))));
+        m.Items.Add(Op("\uE8A5", "Buscar dentro de archivos", "Ctrl+Mayús+F", DentroDe));
+        m.Items.Add(Op("\uEDE1", "Exportar a CSV…", "Ctrl+E", () => _ = Exportar())); if (_deshacer != null) m.Items.Add(Op("\uE7A7", "Deshacer el renombrado", "Ctrl+Z", Deshacer));
         m.Items.Add(new Separator()); m.Items.Add(Op("\uE897", "Trucos de búsqueda", "F1", VerTrucos)); m.Items.Add(Op("\uE713", "Ajustes", "Ctrl+,", VerAjustes)); m.Items.Add(Op("\uE7E8", "Salir de Rastro", null, Salir)); return m;
     }
     void MenuBandeja() { var m = new ContextMenu { Placement = PlacementMode.MousePoint }; m.Items.Add(Op("\uE721", "Buscar", _aj.Atajo, () => Mostrar(""))); m.Items.Add(Op("\uE713", "Ajustes", null, () => { Mostrar(""); VerAjustes(); })); m.Items.Add(new Separator()); m.Items.Add(Op("\uE7E8", "Salir", null, Salir)); Nativo.SetForegroundWindow(_h); m.IsOpen = true; }
@@ -379,12 +437,22 @@ public partial class MainWindow : Window
     public ContextMenu ConstruirMenuArchivo(List<Archivo> l, Point p)
     {
         var m = new ContextMenu(); bool uno = l.Count == 1; var f = l[0]; var rutas = l.Select(x => x.RutaCompleta).ToArray(); bool todoCarpetas = l.All(x => x.EsCarpeta);
+        m.Items.Add(Cabecera(uno ? f.Nombre : $"{Formato.Numero(l.Count)} elementos"));
+        var fila = new UniformGrid { Rows = 1 };
+        void Rapida(string icono, string t, string atajo, Action a, string color = "Texto")
+        {
+            var i = new TextBlock { Text = icono, FontFamily = (FontFamily)FindResource("Iconos"), FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center };
+            var n = new TextBlock { Text = t, FontSize = 10.5, Margin = new(0, 5, 0, 0), HorizontalAlignment = HorizontalAlignment.Center }; n.SetResourceReference(TextBlock.ForegroundProperty, "Tenue");
+            var b = new Button { Style = (Style)FindResource("Boton"), Height = 52, Padding = new(2, 0, 2, 0), Content = new StackPanel { Children = { i, n } }, ToolTip = atajo };
+            b.SetResourceReference(ForegroundProperty, color); System.Windows.Automation.AutomationProperties.SetName(b, t); b.Click += (_, _) => { m.IsOpen = false; a(); }; fila.Children.Add(b);
+        }
+        Rapida("\uE8C8", "Copiar", "Ctrl+C", () => Copiar(l)); Rapida("\uE71B", "Ruta", "Ctrl+Mayús+C", () => CopiarTexto(rutas)); Rapida("\uE8AC", "Renombrar", "F2", () => _ = RenombrarSel()); Rapida("\uE74D", "Papelera", "Supr", () => _ = Borrar(), "Peligro");
+        m.Items.Add(new MenuItem { Header = fila, Style = (Style)FindResource("FilaRapida") }); m.Items.Add(new Separator());
         m.Items.Add(Op("\uE8E5", uno ? "Abrir" : $"Abrir los {l.Count}", "Intro", () => _ = AbrirSel())); m.Items.Add(Op("\uE838", "Abrir su carpeta", "Ctrl+Intro", () => AbrirUbicacion(l)));
         if (uno && f.EsCarpeta) m.Items.Add(Op("\uE721", "Buscar aquí dentro", null, () => Poner($"en:\"{f.RutaCompleta}\" ", Categoria.Todo)));
-        else if (uno && f.Extension is "exe" or "bat" or "cmd" or "msi" or "lnk" && uno) m.Items.Add(Op("\uE7EF", "Abrir como administrador", null, () => { if (Nativo.Abrir(rutas[0], "runas") is { } e) Avisar(e); }));
-        m.Items.Add(new Separator()); m.Items.Add(Op("\uE8C8", "Copiar", "Ctrl+C", () => Copiar(l))); m.Items.Add(Op("\uE71B", uno ? "Copiar ruta" : "Copiar rutas", "Ctrl+Mayús+C", () => CopiarTexto(rutas))); m.Items.Add(Op("\uE8AC", uno ? "Renombrar…" : $"Renombrar los {l.Count}…", "F2", () => _ = RenombrarSel())); m.Items.Add(Op("\uE74D", "Enviar a la papelera…", "Supr", () => _ = Borrar()));
-        m.Items.Add(new Separator()); var c = f.EsCarpeta ? f.RutaCompleta : f.Carpeta;
-        if (uno) m.Items.Add(Sub("\uE712", "Más", [Op("\uE756", "Terminal aquí", null, () => Nativo.Terminal(c.EndsWith(':') ? c + "\\" : c)), Op("\uE8C8", "Copiar nombre", null, () => CopiarTexto([f.Nombre])), .. f.EsCarpeta ? Array.Empty<object>() : [Op("\uE943", "Copiar huella SHA-256", null, () => _ = Huella(f)), Op("\uE721", "Otros con la misma extensión", null, () => Poner("tipo:" + f.Extension, Categoria.Todo))]]));
+        else if (uno && f.Extension is "exe" or "bat" or "cmd" or "msi" or "lnk") m.Items.Add(Op("\uE7EF", "Abrir como administrador", null, () => { if (Nativo.Abrir(rutas[0], "runas") is { } e) Avisar(e); }));
+        var c = f.EsCarpeta ? f.RutaCompleta : f.Carpeta;
+        if (uno) { m.Items.Add(new Separator()); m.Items.Add(Op("\uE756", "Terminal aquí", null, () => Nativo.Terminal(c.EndsWith(':') ? c + "\\" : c))); m.Items.Add(Sub("\uE712", "Más", [Op("\uE8C8", "Copiar nombre", null, () => CopiarTexto([f.Nombre])), .. f.EsCarpeta ? Array.Empty<object>() : [Op("\uE943", "Copiar huella SHA-256", null, () => _ = Huella(f)), Op("\uE721", "Otros con la misma extensión", null, () => Poner("tipo:" + f.Extension, Categoria.Todo))]])); }
         m.Items.Add(Op("\uE946", "Propiedades", "Alt+Intro", () => Nativo.Propiedades(_h, rutas[0])));
         m.Items.Add(Op("\uE8A9", "Menú de Windows…", "Mayús+F10", () => Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { var s = Lista.PointToScreen(p); Nativo.MenuWindows(_h, rutas, (int)s.X, (int)s.Y); }))); return m;
     }
@@ -392,7 +460,7 @@ public partial class MainWindow : Window
     {
         var l = await Seleccion(); if (l.Count == 0) return;
         if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0) { var s = Lista.PointToScreen(p); Nativo.MenuWindows(_h, l.Select(x => x.RutaCompleta).ToArray(), (int)s.X, (int)s.Y); return; }
-        var m = ConstruirMenuArchivo(l, p); m.PlacementTarget = Lista; m.Placement = PlacementMode.RelativePoint; m.HorizontalOffset = p.X; m.VerticalOffset = p.Y; m.IsOpen = true;
+        var m = ConstruirMenuArchivo(l, p); m.PlacementTarget = Lista; m.Placement = PlacementMode.RelativePoint; m.HorizontalOffset = p.X - 14; m.VerticalOffset = p.Y - 4; m.IsOpen = true;
     }
 
     // ---------- acciones ----------

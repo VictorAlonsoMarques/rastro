@@ -25,8 +25,8 @@ public sealed class ListaRapida : FrameworkElement
 
     public ListaRapida() { Focusable = true; ClipToBounds = true; FocusVisualStyle = null; SnapsToDevicePixels = true; }
 
-    bool Rejilla => Aj.Miniaturas; double Fila => Aj.Compacta ? 24 : 34;
-    double Techo => Rejilla ? 6 : Cab;
+    bool Rejilla => Aj.Miniaturas; double Fila => Aj.Tabla ? 30 : 50;
+    double Techo => Rejilla || !Aj.Tabla ? 6 : Cab;
     int Cols => Math.Max(1, (int)((ActualWidth - 8) / Tile));
     double AltoTotal => Rejilla ? Math.Ceiling(Fuente.Total / (double)Cols) * TileAlto + 8 : Fuente.Total * Fila + 6;
     double AltoVista => Math.Max(0, ActualHeight - Techo);
@@ -39,6 +39,7 @@ public sealed class ListaRapida : FrameworkElement
     public void Refrescar()
     {
         if (Fuente == null) return;
+        Barra.Margin = new(0, Techo - 2, 2, 2);
         Barra.Maximum = Math.Max(0, AltoTotal - AltoVista); Barra.ViewportSize = Math.Max(1, AltoVista); Barra.LargeChange = Math.Max(1, AltoVista * 0.9); Barra.SmallChange = Fila * 3;
         Barra.Visibility = Barra.Maximum > 0 ? Visibility.Visible : Visibility.Hidden;
         if (_meta > Barra.Maximum) Ir(Barra.Maximum, false);
@@ -97,14 +98,14 @@ public sealed class ListaRapida : FrameworkElement
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, ActualWidth, ActualHeight));
         if (Fuente == null || ActualWidth < 20) return;
         float dpi = (float)VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        if (Rejilla) PintarRejilla(dc, dpi); else PintarFilas(dc, dpi);
+        if (Rejilla) PintarRejilla(dc, dpi); else if (Aj.Tabla) PintarFilas(dc, dpi); else PintarComoda(dc, dpi);
         Pintado?.Invoke();
     }
 
     void PintarFilas(DrawingContext dc, float dpi)
     {
         Brush texto = B("Texto"), tenue = B("Tenue"), sel = B("Seleccion"), enc = B("Encima"), marca = B("Marca"), borde = B("Borde"), ac = B("Acento"), banda = B("Banda");
-        var (cn, cc, ct, cf) = Columnas(); double h = Fila, ic = Aj.Compacta ? 16 : 20, tam = Aj.Compacta ? 12.5 : 13;
+        var (cn, cc, ct, cf) = Columnas(); double h = Fila, ic = 18, tam = 13;
         int a = (int)(_y / h), b = Math.Min(Fuente.Total - 1, (int)((_y + AltoVista) / h) + 1);
         dc.PushClip(new RectangleGeometry(new Rect(0, Cab, ActualWidth, AltoVista)));
         bool falta = false, unica = Sel.Count == 1 && Sel.Contains(Foco);
@@ -152,6 +153,50 @@ public sealed class ListaRapida : FrameworkElement
     }
     public string? Fragmento;
 
+    /// <summary>Dos líneas: nombre y debajo dónde está. Sin columnas ni cabecera.</summary>
+    void PintarComoda(DrawingContext dc, float dpi)
+    {
+        Brush texto = B("Texto"), tenue = B("Tenue"), apagado = B("Apagado"), sel = B("Seleccion"), enc = B("Encima"), marca = B("Marca"), borde = B("Borde"), ac = B("Acento"), banda = B("Banda");
+        double h = Fila, w = ActualWidth; int a = (int)(_y / h), b = Math.Min(Fuente.Total - 1, (int)((_y + AltoVista) / h) + 1);
+        bool falta = false, unica = Sel.Count == 1 && Sel.Contains(Foco);
+        double fecha = w < 520 ? 0 : 108, peso = w < 420 ? 0 : 74, der = fecha + peso + 24, izq = 58, ancho = Math.Max(60, w - izq - der);
+        dc.PushClip(new RectangleGeometry(new Rect(0, Techo, w, AltoVista)));
+        if (_aparece < 1) { double q = 1 - Math.Pow(1 - _aparece, 3); dc.PushOpacity(.55 + .45 * q); dc.PushTransform(new TranslateTransform(0, 5 * (1 - q))); }
+        if (Foco >= 0)
+        {
+            double y = Techo + (_pos < 0 ? Foco : _pos) * h - _y;
+            if (unica) dc.DrawRoundedRectangle(sel, null, new Rect(8, y + 2, Math.Max(0, w - 18), h - 4), 9, 9);
+            dc.DrawRoundedRectangle(ac, null, new Rect(8, y + h * .3, 3, h * .4), 1.5, 1.5);
+        }
+        for (int i = a; i <= b; i++)
+        {
+            double y = Techo + i * h - _y; var r = new Rect(8, y + 2, Math.Max(0, w - 18), h - 4);
+            if (Fuente.Grupos is { } g) { if ((g[i] & 1) == 0) dc.DrawRectangle(banda, null, new Rect(0, y, w, h)); if (i > 0 && g[i] != g[i - 1]) dc.DrawRectangle(borde, null, new Rect(0, y, w, 1)); }
+            if (Sel.Contains(i) && !unica) dc.DrawRoundedRectangle(sel, null, r, 9, 9); else if (i == _encima && !Sel.Contains(i)) dc.DrawRoundedRectangle(enc, null, r, 9, 9);
+            if (Fuente[i] is not { } f) { falta = true; dc.DrawRoundedRectangle(enc, null, new Rect(izq, y + 12, 170 + i % 5 * 30, 9), 4, 4); dc.DrawRoundedRectangle(enc, null, new Rect(izq, y + 30, 280 + i % 3 * 40, 8), 4, 4); continue; }
+            if (Imagenes.Icono(f) is { } im) dc.DrawImage(im, new Rect(21, Math.Round(y + (h - 24) / 2), 24, 24));
+            Resaltar(dc, f.Nombre, izq, y + 6, 20, 13.5, marca, ancho);
+            Normal.Dibujar(dc, f.Nombre, izq, y + 6, 20, 13.5, texto, ancho, dpi);
+            string? frag = null; Fuente.Fragmentos?.TryGetValue(f.RutaCompleta, out frag);
+            if (frag != null) { Resaltar(dc, frag, izq, y + 26, 18, 11.5, marca, ancho, Fragmento); Normal.Dibujar(dc, frag, izq, y + 26, 18, 11.5, tenue, ancho, dpi); }
+            else Normal.Dibujar(dc, Corta(f.Carpeta.Length == 0 ? "Disco" : f.Carpeta, ancho, 11.5), izq, y + 26, 18, 11.5, apagado, ancho, dpi);
+            if (peso > 0 && (!f.EsCarpeta || f.Tamano > 0)) Normal.Dibujar(dc, Formato.Tamano(f.Tamano), w - der + 6, y, h, 12, tenue, peso - 8, dpi, true);
+            if (fecha > 0) Normal.Dibujar(dc, Formato.Fecha(f.Fecha), w - fecha - 20, y, h, 12, tenue, fecha, dpi, true);
+        }
+        if (_aparece < 1) { dc.Pop(); dc.Pop(); }
+        dc.Pop();
+        if (falta) Fuente.Necesito(a, b);
+    }
+    /// <summary>Recorta por el medio para que se vean el disco y la carpeta final, que es lo que orienta.</summary>
+    static string Corta(string r, double max, double tam)
+    {
+        if (Normal.Medir(r, tam) <= max) return r;
+        var p = r.Split('\\'); if (p.Length < 3) return r;
+        var cola = p[^1];
+        for (int i = p.Length - 2; i > 1; i--) { var mas = p[i] + "\\" + cola; if (Normal.Medir(p[0] + "\\" + p[1] + "\\…\\" + mas, tam) > max) break; cola = mas; }
+        return p[0] + "\\" + p[1] + "\\…\\" + cola;
+    }
+
     void Resaltar(DrawingContext dc, string s, double x, double y, double h, double tam, Brush m, double max, string? solo = null)
     {
         foreach (var p in solo != null ? [solo] : Palabras)
@@ -196,7 +241,7 @@ public sealed class ListaRapida : FrameworkElement
     }
     string? Borde(Point p)
     {
-        if (Rejilla || p.Y > Cab) return null; var (n, c, t, f) = Columnas();
+        if (Rejilla || !Aj.Tabla || p.Y > Cab) return null; var (n, c, t, f) = Columnas();
         if (c > 0 && Math.Abs(p.X - n + 7) < 6) return "carpeta"; if (Math.Abs(p.X - n - c) < 6) return "tam"; if (f > 0 && Math.Abs(p.X - n - c - t + 7) < 6) return "fecha"; return null;
     }
     protected override void OnMouseWheel(MouseWheelEventArgs e) { Ir(_meta - e.Delta / 120.0 * (Rejilla ? TileAlto * .6 : Fila * 3), true); e.Handled = true; }
@@ -212,7 +257,7 @@ public sealed class ListaRapida : FrameworkElement
             else Aj.AnchoFecha = Math.Clamp(Aj.AnchoFecha + d, 90, 260);
             InvalidateVisual(); return;
         }
-        Cursor = Borde(p) != null ? Cursors.SizeWE : p.Y < Techo && !Rejilla ? Cursors.Hand : null;
+        Cursor = Borde(p) != null ? Cursors.SizeWE : Aj.Tabla && p.Y < Cab && !Rejilla ? Cursors.Hand : null;
         if (_pulsado >= 0 && e.LeftButton == MouseButtonState.Pressed && (Math.Abs(p.X - _abajo.X) > 6 || Math.Abs(p.Y - _abajo.Y) > 6)) { _pulsado = _posponer = -1; Sacar(); return; }
         int i = En(p); if (i != _encima) { _encima = i; InvalidateVisual(); }
     }
@@ -227,7 +272,7 @@ public sealed class ListaRapida : FrameworkElement
     {
         Focus(); var p = e.GetPosition(this);
         if (Borde(p) is { } bo) { _arrastre = bo; _x0 = p.X; CaptureMouse(); return; }
-        if (!Rejilla && p.Y < Cab)
+        if (!Rejilla && Aj.Tabla && p.Y < Cab)
         {
             var (n, c, t, _) = Columnas(); var o = p.X < n ? Orden.Nombre : p.X < n + c ? Orden.Ruta : p.X < n + c + t ? Orden.Tamano : Orden.Modificado;
             bool ya = !Aj.Relevancia && (Aj.Orden == o || Aj.Orden == o + 1);
@@ -275,7 +320,7 @@ public sealed class ListaRapida : FrameworkElement
         if (d == null) return false;
         Marcar(d.Value, (m & ModifierKeys.Shift) != 0, false); return true;
     }
-    public Point PuntoFoco() { int i = Math.Max(0, Foco); return Rejilla ? new(4 + i % Cols * Tile + 60, Techo + i / Cols * TileAlto - _y + 80) : new(60, Cab + i * Fila - _y + Fila); }
+    public Point PuntoFoco() { int i = Math.Max(0, Foco); return Rejilla ? new(4 + i % Cols * Tile + 60, Techo + i / Cols * TileAlto - _y + 80) : new(60, Techo + i * Fila - _y + Fila); }
 }
 
 public static class Formato
