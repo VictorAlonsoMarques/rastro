@@ -18,6 +18,11 @@ static class Prueba
         void Fuera(Window w) { w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -20000; w.Top = -20000; w.ShowActivated = false; w.ShowInTaskbar = false; }
         try
         {
+            // Como al arrancar con Windows: oculta, y la ventana se enseña más tarde.
+            if (Environment.GetEnvironmentVariable("RASTRO_OCULTA") == "1")
+            {
+                v.PrepararOculta(); await Task.Delay(30000); log.WriteLine($"oculta: {v.Fuente.Total} resultados antes de enseñar la ventana");
+            }
             Fuera(v); v.Show(); var t0 = Stopwatch.StartNew();
             // Pantalla de carga: una vez visible, su opacidad no debe volver a bajar (eso es parpadeo).
             double previa = 0; int bajadas = 0, muestras = 0; bool bajando = false;
