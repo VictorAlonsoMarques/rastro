@@ -14,7 +14,7 @@ public static class Tema
         P("Fondo", opaco ? "#17171B" : "#D917171B", opaco ? "#F8F8F6" : "#E6F8F8F6");
         P("Panel", "#0AFFFFFF", "#08000000"); P("Campo", "#14FFFFFF", "#FFFFFFFF"); P("Elevado", "#26262C", "#FFFFFF");
         P("Borde", "#1CFFFFFF", "#1A000000"); P("Texto", "#EFEFF2", "#1A1A1E"); P("Tenue", "#A3A3AF", "#5C5C66"); P("Apagado", "#8A8A96", "#6E6E78");
-        P("Acento", "#C78BFF", "#7C3AED"); P("SobreAcento", "#1B0F2B", "#FFFFFF"); P("Seleccion", "#33C78BFF", "#247C3AED"); P("Encima", "#12FFFFFF", "#0D000000");
-        P("Marca", "#55C78BFF", "#66C4A0FF"); P("Banda", "#08FFFFFF", "#07000000"); P("Nada", "#00000000", "#00000000"); P("Peligro", "#FF6B5E", "#C2281B");
+        P("Acento", "#8FA6FF", "#4F52E0"); P("SobreAcento", "#0E1330", "#FFFFFF"); P("Seleccion", "#338FA6FF", "#244F52E0"); P("Encima", "#12FFFFFF", "#0D000000");
+        P("Marca", "#558FA6FF", "#66A9B8FF"); P("Banda", "#08FFFFFF", "#07000000"); P("Nada", "#00000000", "#00000000"); P("Peligro", "#FF6B5E", "#C2281B");
     }
 }
