@@ -1,5 +1,16 @@
 # Rastro
 
+**[Descargar el instalador](https://github.com/VictorAlonsoMarques/rastro/releases/latest)** · [Ver el vídeo (20 s)](https://github.com/VictorAlonsoMarques/rastro/releases/download/v1.0/rastro.mp4)
+
+![Rastro muestra el mejor resultado mientras escribes](docs/capturas/1-boda-final.png)
+
+![Búsqueda dentro de los archivos](docs/capturas/2-contenido.png)
+
+![Archivos repetidos](docs/capturas/3-duplicados.png)
+
+<img src="docs/capturas/4-renombrar.png" width="420" alt="Renombrar en lote con vista previa">
+
+
 Buscador de archivos para Windows: interfaz propia (WPF, .NET 9) sobre el motor de [Everything](https://www.voidtools.com), que tiene que estar instalado con su servicio.
 
 - `src/Rastro.Core`: canal IPC, sintaxis en español, relevancia, contenido, duplicados y renombrado. Sin interfaz.
