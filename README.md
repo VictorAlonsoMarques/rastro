@@ -5,7 +5,7 @@ Buscador de archivos para Windows: interfaz propia (WPF, .NET 9) sobre el motor 
 - `src/Rastro.Core`: canal IPC, sintaxis en español, relevancia, contenido, duplicados y renombrado. Sin interfaz.
 - `src/Rastro`: la app. `ListaRapida` dibuja solo las filas visibles.
 - `src/Rastro.Pruebas`: `Rastro.Pruebas.exe logica` (comprobaciones) o `Rastro.Pruebas.exe <datos>` (velocidad del motor).
-- `scripts/probar.sh`: publica en `dist/Rastro`, recorre la app fuera de pantalla y deja capturas y tiempos en `.datos/fotos`. Necesita antes el motor de pruebas: `Rastro.Pruebas.exe C:/Claude/rastro/.datos/b motor`.
+- `scripts/probar.sh`: publica en `dist/Rastro`, recorre la app fuera de pantalla y deja capturas y tiempos en `.datos/fotos`. Necesita antes el motor de pruebas: `Rastro.Pruebas.exe .datos/b motor`.
 
 Rastro arranca una instancia propia y oculta del motor (`-instance Rastro`) con datos en `%LOCALAPPDATA%\Rastro`; no toca la configuración de Everything. Opciones: `--bandeja`, `--buscar "texto"`, `--en "carpeta"`.
 
